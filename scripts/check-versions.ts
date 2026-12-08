@@ -18,8 +18,9 @@ const plugin = json(".claude-plugin/plugin.json") as {
 };
 expect(".claude-plugin/plugin.json version", plugin.version);
 for (const [name, server] of Object.entries(plugin.mcpServers)) {
+  // The plugin may run the local build instead of a pinned npm package.
   const pin = server.args.find((arg) => arg.startsWith("opencode-subagent-mcp@"));
-  expect(`.claude-plugin/plugin.json mcpServers.${name} pin`, pin?.split("@")[1]);
+  if (pin) expect(`.claude-plugin/plugin.json mcpServers.${name} pin`, pin.split("@")[1]);
 }
 
 const server = json("server.json") as { version: string; packages: { version: string }[] };
@@ -27,7 +28,6 @@ expect("server.json version", server.version);
 server.packages.forEach((pkg, i) => expect(`server.json packages[${i}].version`, pkg.version));
 
 const pins = [...read("README.md").matchAll(/opencode-subagent-mcp@(\d+\.\d+\.\d+)/g)];
-if (pins.length === 0) errors.push("README.md: no pinned npx command found");
 pins.forEach((match) => expect("README.md npx pin", match[1]));
 
 const tag = process.argv[2];

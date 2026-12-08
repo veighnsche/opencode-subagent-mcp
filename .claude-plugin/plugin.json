@@ -1,17 +1,20 @@
 {
-  "name": "opencode-subagent-mcp",
+  "name": "opencode-subagents",
   "displayName": "opencode subagents",
-  "version": "0.1.4",
-  "description": "Run Claude Code subagents on cheaper opencode models (DeepSeek, opencode Go) through a local MCP server, with background runs, resume, worktree isolation and permission prompts.",
-  "author": { "name": "sebstaq", "url": "https://github.com/sebstaq" },
-  "homepage": "https://github.com/sebstaq/opencode-subagent-mcp#readme",
-  "repository": "https://github.com/sebstaq/opencode-subagent-mcp",
+  "version": "0.2.0",
+  "description": "Run Claude Code subagents on cheaper opencode models through a local MCP server, with background runs, resume, worktree isolation and permission prompts. Requires opencode 2.x.",
+  "author": {
+    "name": "sebstaq",
+    "url": "https://github.com/sebstaq"
+  },
+  "homepage": "https://github.com/veighnsche/opencode-subagent-mcp#readme",
+  "repository": "https://github.com/veighnsche/opencode-subagent-mcp",
   "license": "MIT",
   "keywords": ["opencode", "subagents", "deepseek", "delegation", "cost"],
   "mcpServers": {
     "opencode": {
-      "command": "npx",
-      "args": ["-y", "opencode-subagent-mcp@0.1.4"]
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/index.js"]
     }
   }
 }

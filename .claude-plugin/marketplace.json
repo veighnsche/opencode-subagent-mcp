@@ -1,12 +1,15 @@
 {
-  "name": "sebstaq-opencode",
-  "owner": { "name": "sebstaq", "url": "https://github.com/sebstaq" },
-  "description": "Run Claude Code subagents on opencode models through a local MCP server.",
+  "name": "opencode-subagents-fork",
+  "owner": {
+    "name": "opencode-subagent-mcp fork",
+    "url": "https://github.com/veighnsche/opencode-subagent-mcp"
+  },
+  "description": "opencode 2.x port of opencode-subagent-mcp, run from a local build.",
   "plugins": [
     {
-      "name": "opencode-subagent-mcp",
+      "name": "opencode-subagents",
       "source": "./",
-      "description": "Run Claude Code subagents on cheaper opencode models (DeepSeek, opencode Go)."
+      "description": "Run Claude Code subagents on cheaper opencode models (requires opencode 2.x)."
     }
   ]
 }

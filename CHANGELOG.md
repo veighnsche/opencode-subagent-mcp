@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - 2026-12-08
+
+Fork release: requires opencode 2.x and no longer works with opencode 1.x.
+
+- Talk to opencode's v2 HTTP API (`/api/...`). Model, agent and permission rules are set on
+  the session; the subagent's system prompt is a session instruction entry.
+- Permission rules use opencode 2.x names: `shell` (was `bash`) and `subagent` (was `task`).
+  Tool allowlists now deny every other tool, including tools opencode adds later.
+- `output_schema`: opencode 2.x does not enforce it, so the answer is checked against the
+  schema (type, required, properties, items, enum, anyOf) and the agent is asked again, up to
+  twice, when it does not fit; then the run fails.
+- An unknown model fails at once with opencode's "Model unavailable" message and a hint.
+- The `pure` config option is ignored: `opencode serve --pure` no longer exists.
+- Worktree isolation maps the working directory correctly on macOS (`/var` vs `/private/var`).
+- Orphaned opencode servers from crashed MCP processes are reaped on macOS too.
+- The plugin is named `opencode-subagents` and runs the local build.
+
 ## [0.1.4] - 2026-11-04
 
 - Fail at once with a clear error when the model is unknown or its provider is not logged in, instead of hanging until the MCP client times out (10 minutes). The error points to `opencode models` and `opencode auth login`.

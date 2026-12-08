@@ -11,23 +11,45 @@ It is a stdio MCP server. Your main Claude Code session is **not** proxied or ro
 anywhere; the server only runs the subagents you delegate to it, on a private
 `opencode serve` instance it starts itself.
 
+## This fork
+
+A port of [sebstaq/opencode-subagent-mcp](https://github.com/sebstaq/opencode-subagent-mcp)
+to **opencode 2.x**. opencode 2.x removed `opencode serve --pure`, moved the HTTP API to a v2
+surface under `/api`, and renamed tools (`bash` is now `shell`, `task` is `subagent`), so
+upstream 0.1.x cannot start or drive opencode 2.x. This fork talks to the v2 API. It does not
+support opencode 1.x. It is not published to npm: the plugin runs the local build.
+
 ## Install
 
-Requires Node 22+, git, and the [`opencode`](https://opencode.ai) CLI logged in to the
-providers you want (`opencode auth login`).
+Requires Node 22+, pnpm, git, and the [`opencode`](https://opencode.ai) 2.x CLI logged in to
+the providers you want (`opencode auth login`).
 
-As a Claude Code plugin (also adds a skill that tells Claude when to delegate to opencode):
-
-```sh
-claude plugin marketplace add sebstaq/opencode-subagent-mcp
-claude plugin install opencode-subagent-mcp@sebstaq-opencode
-```
-
-Or as a plain MCP server:
+Build it, then add this folder as a Claude Code plugin marketplace (also adds a skill that tells
+Claude when to delegate to opencode):
 
 ```sh
-claude mcp add -s user opencode -- npx -y opencode-subagent-mcp@0.1.4
+pnpm install && pnpm build
+claude plugin marketplace add /path/to/opencode-subagent-mcp
+claude plugin install opencode-subagents@opencode-subagents-fork
 ```
+
+Without the `claude` CLI, add the same marketplace and plugin to `~/.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "opencode-subagents-fork": {
+      "source": { "source": "directory", "path": "/path/to/opencode-subagent-mcp" }
+    }
+  },
+  "enabledPlugins": { "opencode-subagents@opencode-subagents-fork": true }
+}
+```
+
+Remove the upstream `opencode-subagent-mcp` plugin first, so only one copy runs. After a
+rebuild, restart Claude Code to pick up the new `dist/`.
+
+Or as a plain MCP server: `claude mcp add -s user opencode -- node /path/to/opencode-subagent-mcp/dist/index.js`.
 
 ## What it runs and sends
 
@@ -108,15 +130,14 @@ Optional `~/.config/opencode-subagent-mcp/config.json` (or `$OPENCODE_SUBAGENT_C
 {
   "defaultModel": "opencode-go/deepseek-v4.1-flash",
   "defaultPermissionMode": "auto",
-  "pure": true,
   "opencodeBin": "opencode",
   "maxConcurrent": 8,
   "maxResultChars": 80000
 }
 ```
 
-`OPENCODE_SUBAGENT_MODEL` and `OPENCODE_SUBAGENT_MODE` override the first two. `pure` starts
-opencode without external plugins.
+`OPENCODE_SUBAGENT_MODEL` and `OPENCODE_SUBAGENT_MODE` override the first two. The old `pure`
+option is ignored: opencode 2.x has no way to start without external plugins.
 
 ## How it works
 

@@ -1,6 +1,6 @@
 {
   "name": "opencode-subagent-mcp",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "mcpName": "io.github.sebstaq/opencode-subagent-mcp",
   "description": "Run Claude Code subagents on cheaper opencode models (DeepSeek, opencode Go) via an MCP server, with native subagent parity",
   "keywords": [
