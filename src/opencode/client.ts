@@ -282,13 +282,23 @@ export class OpencodeClient {
     return Object.fromEntries(Object.keys(res.data).map((id) => [id, { type: "busy" as const }]));
   }
 
-  async agents(directory: string): Promise<AgentInfo[]> {
-    const res = await this.request<{
-      data: { id: string; mode: string; hidden: boolean; description?: string }[];
-    }>("GET", "/api/agent", { query: { "location[directory]": directory } });
-    return res.data
-      .filter((a) => !a.hidden)
-      .map((a) => ({ name: a.id, mode: a.mode, description: a.description }));
+  /**
+   * Agents available in `directory`. opencode answers with an empty list while it is still
+   * loading a directory it has not seen yet, so an empty answer is retried for a few seconds.
+   */
+  async agents(directory: string, waitMs = 5_000): Promise<AgentInfo[]> {
+    const deadline = Date.now() + waitMs;
+    for (let delay = 100; ; delay = Math.min(delay * 2, 1_000)) {
+      const res = await this.request<{
+        data: { id: string; mode: string; hidden: boolean; description?: string }[];
+      }>("GET", "/api/agent", { query: { "location[directory]": directory } });
+      if (res.data.length || Date.now() + delay > deadline) {
+        return res.data
+          .filter((a) => !a.hidden)
+          .map((a) => ({ name: a.id, mode: a.mode, description: a.description }));
+      }
+      await new Promise((r) => setTimeout(r, delay));
+    }
   }
 
   async replyPermission(

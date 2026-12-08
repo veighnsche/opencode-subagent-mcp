@@ -16,6 +16,8 @@ Fork release: requires opencode 2.x and no longer works with opencode 1.x.
 - Worktree isolation maps the working directory correctly on macOS (`/var` vs `/private/var`).
 - Orphaned opencode servers from crashed MCP processes are reaped on macOS too.
 - The plugin is named `opencode-subagents` and runs the local build.
+- `list` no longer shows an empty opencode agent list on its first call for a directory
+  opencode has not loaded yet.
 
 ## [0.1.4] - 2026-11-04
 
