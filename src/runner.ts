@@ -14,6 +14,7 @@ import {
   type SessionStatus,
 } from "./opencode/client.js";
 import { buildRuleset, loadClaudePermissions, type PermissionMode } from "./permissions.js";
+import { schemaProblem } from "./schema.js";
 import {
   createWorktree,
   finalizeWorktree,
@@ -240,7 +241,12 @@ export class Runner {
     job.maxTurns = opts.maxTurns ?? def?.maxTurns;
     this.jobs.set(job.id, job);
     this.owners.set(job.id, job);
-    await this.send(job, opts.prompt);
+    await this.send(
+      job,
+      opts.schema
+        ? `${opts.prompt}\n\nEnd with only the JSON your instructions' output schema asks for.`
+        : opts.prompt,
+    );
     return job;
   }
 
@@ -583,15 +589,20 @@ export class Runner {
       job.lastError;
 
     let structured: unknown;
+    let schemaFailed = false;
     if (job.schema && !job.stopped && !job.hitMaxTurns && !errorText) {
-      structured = parseJsonAnswer(text);
-      if (structured === undefined) {
-        if (job.schemaRetries < SCHEMA_RETRIES) {
-          job.schemaRetries++;
-          await this.send(job, SCHEMA_CORRECTION, true);
-          return;
-        }
-        errorText = "The final answer was not valid JSON for the requested output_schema.";
+      const parsed = parseJsonAnswer(text);
+      const problem =
+        parsed === undefined ? "it is not valid JSON" : schemaProblem(parsed.value, job.schema);
+      if (!problem) {
+        structured = parsed!.value;
+      } else if (job.schemaRetries < SCHEMA_RETRIES) {
+        job.schemaRetries++;
+        await this.send(job, schemaCorrection(problem, job.schema), true);
+        return;
+      } else {
+        schemaFailed = true;
+        errorText = `The final answer does not fit the requested output_schema: ${problem}.`;
       }
     }
 
@@ -599,7 +610,7 @@ export class Runner {
       ? "stopped"
       : job.hitMaxTurns
         ? "max_turns"
-        : errorText && !text
+        : errorText && (!text || schemaFailed)
           ? "failed"
           : "completed";
 
@@ -648,9 +659,13 @@ function sessionUsage(s: SessionInfo): Usage {
   };
 }
 
-const SCHEMA_CORRECTION =
-  "Your last message was not valid JSON. Reply again with only the JSON value the output " +
-  "schema asks for: no other text and no code fences.";
+function schemaCorrection(problem: string, schema: Record<string, unknown>): string {
+  return (
+    `Your last message does not fit the required output schema (${problem}). Reply again with ` +
+    `only a JSON value that satisfies this JSON Schema, with no other text and no code fences:\n` +
+    JSON.stringify(schema)
+  );
+}
 
 /** opencode 2.x has no structured-output prompt option, so the schema goes in the instructions. */
 function schemaInstructions(schema: Record<string, unknown>): string {
@@ -660,12 +675,12 @@ function schemaInstructions(schema: Record<string, unknown>): string {
   );
 }
 
-/** Parses a final answer as JSON, tolerating a surrounding code fence. */
-export function parseJsonAnswer(text: string): unknown {
+/** Parses a final answer as JSON, tolerating a surrounding code fence; undefined if it is not JSON. */
+export function parseJsonAnswer(text: string): { value: unknown } | undefined {
   const trimmed = text.trim();
   const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/.exec(trimmed);
   try {
-    return JSON.parse(fenced ? fenced[1]! : trimmed);
+    return { value: JSON.parse(fenced ? fenced[1]! : trimmed) };
   } catch {
     return undefined;
   }
