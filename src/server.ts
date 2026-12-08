@@ -78,7 +78,7 @@ export function createServer(config: Config): { mcp: McpServer; shutdown: () => 
       serverPromise = undefined;
     }
     serverPromise = (async () => {
-      const server = await startOpencodeServer({ bin: config.opencodeBin, pure: config.pure });
+      const server = await startOpencodeServer({ bin: config.opencodeBin });
       liveServer = server;
       const oc = new OpencodeClient(server.url, server.password);
       void oc.streamEvents(

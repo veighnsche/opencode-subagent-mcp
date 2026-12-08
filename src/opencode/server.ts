@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -17,7 +17,6 @@ export interface OpencodeServer {
 
 export interface StartOptions {
   bin: string;
-  pure: boolean;
   timeoutMs?: number;
 }
 
@@ -63,21 +62,32 @@ export function reapOrphans(): void {
     const path = join(PID_DIR, file);
     try {
       const { pid } = JSON.parse(readFileSync(path, "utf8")) as { pid: number };
-      const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+      const cmdline = commandLine(pid);
       if (cmdline.includes("serve") && cmdline.includes("opencode")) process.kill(pid, "SIGTERM");
     } catch {
-      // Already gone, or not Linux: nothing to reap.
+      // Already gone: nothing to reap.
     }
     rmSync(path, { force: true });
   }
 }
 
-/** Spawns a private, password-protected `opencode serve` on a random loopback port. */
+function commandLine(pid: number): string {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8");
+  } catch {
+    // No procfs (macOS): ask ps.
+    return execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+  }
+}
+
+/**
+ * Spawns a private, password-protected `opencode serve` (opencode 2.x, v2 API) on a random
+ * loopback port.
+ */
 export async function startOpencodeServer(opts: StartOptions): Promise<OpencodeServer> {
   const port = await freePort();
   const password = randomBytes(24).toString("base64url");
   const args = ["serve", "--hostname", "127.0.0.1", "--port", String(port)];
-  if (opts.pure) args.push("--pure");
 
   const child = spawn(opts.bin, args, {
     env: { ...process.env, OPENCODE_SERVER_PASSWORD: password },
@@ -94,7 +104,7 @@ export async function startOpencodeServer(opts: StartOptions): Promise<OpencodeS
     }, opts.timeoutMs ?? 20_000);
     const onData = (chunk: Buffer) => {
       output += chunk.toString();
-      const match = /opencode server listening on (https?:\/\/\S+)/.exec(output);
+      const match = /server listening on (https?:\/\/\S+)/.exec(output);
       if (match) {
         clearTimeout(timer);
         resolve(match[1]!);

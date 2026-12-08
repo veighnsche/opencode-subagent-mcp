@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { git, tryGit } from "./git.js";
 
@@ -59,7 +59,10 @@ export async function createWorktree(cwd: string, name: string): Promise<Worktre
   await excludeWorktreeDir(repoRoot);
   await git(repoRoot, ["worktree", "add", "-b", branch, path, baseCommit]);
 
-  return { repoRoot, path, branch, baseRef, baseCommit, cwd: join(path, relative(repoRoot, cwd)) };
+  // git reports the root with symlinks resolved (macOS: /var -> /private/var); resolve cwd the
+  // same way, or the relative path climbs out of the worktree.
+  const subdir = relative(repoRoot, await realpath(cwd));
+  return { repoRoot, path, branch, baseRef, baseCommit, cwd: join(path, subdir) };
 }
 
 /** Keeps `.claude/worktrees/` out of `git status` without touching tracked files. */

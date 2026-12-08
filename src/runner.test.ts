@@ -6,7 +6,6 @@ import { Job, Runner, type Host } from "./runner.js";
 const config: Config = {
   defaultModel: "test/model",
   defaultPermissionMode: "default",
-  pure: true,
   opencodeBin: "opencode",
   maxConcurrent: 8,
   maxResultChars: 80_000,
@@ -118,24 +117,23 @@ const running = (client: FakeClient) => {
 };
 
 describe("Runner errors before the first reply", () => {
-  it("fails the run when opencode reports session.error and idles without a reply", async () => {
+  it("fails the run when opencode reports execution.failed without a reply", async () => {
     const client = Object.assign(new FakeClient(), { status: async () => ({}) });
     client.messages = [user()];
     const { runner, job } = running(client);
     runner.handleEvent({
-      type: "session.error",
+      type: "session.execution.failed",
       properties: {
         sessionID: "ses_1",
         error: {
-          name: "UnknownError",
-          data: { message: "Model not found: opencode-go/x. Did you mean: x?\n    at stack" },
+          type: "provider.no-route",
+          message: "Model unavailable: opencode-go/x\n    at stack",
         },
       },
     });
-    runner.handleEvent({ type: "session.idle", properties: { sessionID: "ses_1" } });
     const result = await job.done;
     expect(result.status).toBe("failed");
-    expect(result.error).toMatch(/^Model not found: opencode-go\/x\. Did you mean: x\? Check/);
+    expect(result.error).toMatch(/^Model unavailable: opencode-go\/x Check/);
     expect(result.error).toContain("opencode auth login");
     expect(result.error).not.toContain("at stack");
   });

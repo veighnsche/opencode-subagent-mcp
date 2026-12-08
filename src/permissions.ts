@@ -2,11 +2,13 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** opencode permission rule; later rules take precedence over earlier ones. */
+/** opencode v2 permission rule; the last matching rule wins. */
 export interface PermissionRule {
-  permission: string;
-  pattern: string;
-  action: "allow" | "ask" | "deny";
+  /** Permission (tool) name, e.g. `shell`, `edit`, `read`, or `*`. */
+  action: string;
+  /** Glob matched against the command, path or URL. */
+  resource: string;
+  effect: "allow" | "ask" | "deny";
 }
 
 /** Mirrors Claude Code's permission modes. */
@@ -34,7 +36,7 @@ const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
  */
 export function translateClaudeRule(
   entry: string,
-  action: PermissionRule["action"],
+  effect: PermissionRule["effect"],
 ): PermissionRule[] {
   const match = /^([A-Za-z]+)(?:\((.*)\))?$/.exec(entry.trim());
   if (!match) return [];
@@ -42,20 +44,20 @@ export function translateClaudeRule(
   const spec = match[2];
 
   if (tool === "Bash") {
-    return [{ permission: "bash", pattern: bashPattern(spec), action }];
+    return [{ action: "shell", resource: bashPattern(spec), effect }];
   }
   if (EDIT_TOOLS.has(tool)) {
-    return [{ permission: "edit", pattern: pathPattern(spec), action }];
+    return [{ action: "edit", resource: pathPattern(spec), effect }];
   }
   if (tool === "Read") {
-    return [{ permission: "read", pattern: pathPattern(spec), action }];
+    return [{ action: "read", resource: pathPattern(spec), effect }];
   }
   if (tool === "WebFetch") {
     const domain = spec?.startsWith("domain:") ? spec.slice("domain:".length) : undefined;
-    return [{ permission: "webfetch", pattern: domain ? `*${domain}*` : "*", action }];
+    return [{ action: "webfetch", resource: domain ? `*${domain}*` : "*", effect }];
   }
   if (tool === "WebSearch") {
-    return [{ permission: "websearch", pattern: "*", action }];
+    return [{ action: "websearch", resource: "*", effect }];
   }
   return [];
 }
@@ -137,10 +139,10 @@ export const AUTO_MODE_DANGEROUS_BASH_PATTERNS: readonly string[] = [
 
 /** Baseline rules for a mode, before the user's Claude allow/ask/deny lists are applied. */
 export function modeBaseline(mode: PermissionMode): PermissionRule[] {
-  const all = (action: PermissionRule["action"]): PermissionRule => ({
-    permission: "*",
-    pattern: "*",
-    action,
+  const all = (effect: PermissionRule["effect"]): PermissionRule => ({
+    action: "*",
+    resource: "*",
+    effect,
   });
   switch (mode) {
     case "bypassPermissions":
@@ -151,31 +153,31 @@ export function modeBaseline(mode: PermissionMode): PermissionRule[] {
       // outside the project are allowed); user allow rules appended later override them.
       return [
         all("allow"),
-        ...AUTO_MODE_DANGEROUS_BASH_PATTERNS.map((pattern): PermissionRule => ({
-          permission: "bash",
-          pattern,
-          action: "ask",
+        ...AUTO_MODE_DANGEROUS_BASH_PATTERNS.map((resource): PermissionRule => ({
+          action: "shell",
+          resource,
+          effect: "ask",
         })),
       ];
     case "acceptEdits":
       return [
         all("allow"),
-        { permission: "bash", pattern: "*", action: "ask" },
-        { permission: "external_directory", pattern: "*", action: "ask" },
+        { action: "shell", resource: "*", effect: "ask" },
+        { action: "external_directory", resource: "*", effect: "ask" },
       ];
     case "default":
       return [
         all("allow"),
-        { permission: "edit", pattern: "*", action: "ask" },
-        { permission: "bash", pattern: "*", action: "ask" },
-        { permission: "external_directory", pattern: "*", action: "ask" },
+        { action: "edit", resource: "*", effect: "ask" },
+        { action: "shell", resource: "*", effect: "ask" },
+        { action: "external_directory", resource: "*", effect: "ask" },
       ];
     case "plan":
       return [
         all("allow"),
-        { permission: "edit", pattern: "*", action: "deny" },
-        { permission: "bash", pattern: "*", action: "deny" },
-        { permission: "external_directory", pattern: "*", action: "deny" },
+        { action: "edit", resource: "*", effect: "deny" },
+        { action: "shell", resource: "*", effect: "deny" },
+        { action: "external_directory", resource: "*", effect: "deny" },
       ];
   }
 }
@@ -185,8 +187,13 @@ export interface BuildRulesetOptions {
   claude: ClaudePermissionLists;
   /** Worktree isolation: anything outside the worktree is denied outright. */
   isolated: boolean;
-  /** Tool names to disable entirely (Claude's `disallowedTools`, mapped to opencode names). */
+  /** Permission names to disable entirely (Claude's `disallowedTools`, mapped to opencode). */
   disallowedTools?: string[];
+  /**
+   * Allowlist of permission names (Claude's `tools`, mapped to opencode). Every other
+   * permission is denied, including tools opencode adds later.
+   */
+  allowedTools?: string[];
 }
 
 /**
@@ -203,12 +210,29 @@ export function buildRuleset(opts: BuildRulesetOptions): PermissionRule[] {
   }
   rules.push(...opts.claude.deny.flatMap((e) => translateClaudeRule(e, "deny")));
   for (const tool of opts.disallowedTools ?? []) {
-    rules.push({ permission: tool, pattern: "*", action: "deny" });
+    rules.push({ action: tool, resource: "*", effect: "deny" });
   }
   if (opts.isolated) {
-    rules.push({ permission: "external_directory", pattern: "*", action: "deny" });
+    rules.push({ action: "external_directory", resource: "*", effect: "deny" });
   }
-  return rules;
+  return opts.allowedTools?.length ? restrictTo(rules, opts.allowedTools) : rules;
+}
+
+/**
+ * Denies every permission outside `allowed` while keeping how the earlier rules treat the
+ * allowed ones: after a trailing deny-all, each earlier rule that applies to an allowed
+ * permission (by name or through `*`) is repeated for that permission, in order.
+ * `external_directory` guards paths rather than a tool, so it always stays as it was.
+ */
+export function restrictTo(rules: PermissionRule[], allowed: string[]): PermissionRule[] {
+  const names = [...new Set([...allowed, "external_directory"])];
+  const out: PermissionRule[] = [...rules, { action: "*", resource: "*", effect: "deny" }];
+  for (const rule of rules) {
+    for (const name of names) {
+      if (rule.action === name || rule.action === "*") out.push({ ...rule, action: name });
+    }
+  }
+  return out;
 }
 
 /** Reads and merges permission lists from user, project and local Claude settings. */

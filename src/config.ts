@@ -9,8 +9,6 @@ const ConfigSchema = z.object({
   defaultModel: z.string().default("opencode-go/deepseek-v4.1-flash"),
   /** Claude Code does not expose the parent's permission mode to MCP servers, so pick one here. */
   defaultPermissionMode: z.enum(PERMISSION_MODES).default("auto"),
-  /** Run `opencode serve --pure` (no external opencode plugins). */
-  pure: z.boolean().default(true),
   /** Path to the opencode binary. */
   opencodeBin: z.string().default("opencode"),
   maxConcurrent: z.number().int().positive().default(8),

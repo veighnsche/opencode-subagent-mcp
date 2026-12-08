@@ -19,26 +19,36 @@ export interface AgentDefinition {
   isolation?: "worktree";
 }
 
-/** Claude Code tool names mapped to opencode tool ids. */
+/**
+ * Claude Code tool names, and opencode 1.x tool ids, mapped to opencode 2.x permission names.
+ * opencode checks every file-changing tool against the single `edit` permission.
+ */
 const TOOL_MAP: Record<string, string[]> = {
-  Bash: ["bash"],
+  Bash: ["shell"],
   Read: ["read"],
-  Edit: ["edit", "apply_patch"],
-  MultiEdit: ["edit", "apply_patch"],
-  Write: ["write"],
+  Edit: ["edit"],
+  MultiEdit: ["edit"],
+  Write: ["edit"],
   NotebookEdit: ["edit"],
   Glob: ["glob"],
   Grep: ["grep"],
-  LS: ["list"],
+  LS: ["glob"],
   WebFetch: ["webfetch"],
-  WebSearch: ["websearch", "codesearch"],
-  TodoWrite: ["todowrite", "todoread"],
-  Agent: ["task"],
-  Task: ["task"],
+  WebSearch: ["websearch"],
+  TodoWrite: ["todowrite"],
+  Agent: ["subagent"],
+  Task: ["subagent"],
   Skill: ["skill"],
+  bash: ["shell"],
+  write: ["edit"],
+  apply_patch: ["edit"],
+  patch: ["edit"],
+  multiedit: ["edit"],
+  list: ["glob"],
+  task: ["subagent"],
 };
 
-/** Accepts Claude tool names (`Bash`, `Bash(git *)`) or opencode ids (`bash`); returns opencode ids. */
+/** Accepts Claude tool names (`Bash`, `Bash(git *)`) or opencode names; returns opencode permission names. */
 export function toOpencodeTools(names: string[]): string[] {
   const out = new Set<string>();
   for (const raw of names) {

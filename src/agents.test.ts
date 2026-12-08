@@ -40,11 +40,11 @@ describe("toDefinition", () => {
 });
 
 describe("toOpencodeTools", () => {
-  it("maps Claude names and passes opencode ids through", () => {
-    expect(toOpencodeTools(["Edit", "Bash(git *)", "lsp"])).toEqual([
+  it("maps Claude names to opencode permissions and passes others through", () => {
+    expect(toOpencodeTools(["Edit", "Write", "Bash(git *)", "Task", "lsp"])).toEqual([
       "edit",
-      "apply_patch",
-      "bash",
+      "shell",
+      "subagent",
       "lsp",
     ]);
   });
